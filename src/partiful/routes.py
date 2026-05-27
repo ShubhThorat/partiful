@@ -6,7 +6,7 @@ import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs
 
-from .sdk import fetch_explore, fetch_event, fetch_user, VALID_REGIONS
+from .sdk import fetch_explore, fetch_event, fetch_user, fetch_events_feed, VALID_REGIONS
 
 
 def _parse_qs(environ) -> dict[str, list[str]]:
@@ -91,6 +91,19 @@ def dispatch_partiful(method: str, path: str, environ) -> tuple[str, dict]:
                     {"error": "pass id= (event id)", "example": "/api/partiful/event?id=abc123"},
                 )
             data = fetch_event(event_id, timeout=timeout)
+            return ("200 OK", {"data": data})
+
+        if parts[0] == "events" and len(parts) == 2 and parts[1] == "feed":
+            region = _first(qs, "region") or ""
+            if not region:
+                return (
+                    "400 Bad Request",
+                    {"error": "pass region=", "valid_regions": sorted(VALID_REGIONS), "example": "/api/partiful/events/feed?region=nyc"},
+                )
+            tag = (_first(qs, "tag") or "").strip() or None
+            cursor = _first(qs, "cursor") or None
+            limit = _int(qs, "limit", 20, min_v=1, max_v=100)
+            data = fetch_events_feed(region, tag=tag, cursor=cursor, limit=limit, timeout=timeout)
             return ("200 OK", {"data": data})
 
         if parts[0] == "user" and len(parts) == 1:

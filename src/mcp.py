@@ -33,6 +33,31 @@ TOOLS = [
         },
     },
     {
+        "name": "events_feed",
+        "description": (
+            "Fetch paginated events for a city region via Partiful's API. "
+            "Supports tag filtering (MUSIC, ARTS, FITNESS, FOOD, COMMUNITY) and cursor pagination."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "region": {
+                    "type": "string",
+                    "description": "City slug: nyc, la, sf, bos, dc, chi, lon, mia, atx",
+                    "enum": ["nyc", "la", "sf", "bos", "dc", "chi", "lon", "mia", "atx"],
+                },
+                "tag": {
+                    "type": "string",
+                    "description": "Filter by tag: MUSIC, ARTS, FITNESS, FOOD, COMMUNITY (optional)",
+                },
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Max results (default 20)"},
+                "cursor": {"type": "string", "description": "Pagination cursor from previous response"},
+                "timeout": {"type": "integer", "minimum": 5, "maximum": 120},
+            },
+            "required": ["region"],
+        },
+    },
+    {
         "name": "event",
         "description": "Fetch full detail for a Partiful event by its id.",
         "inputSchema": {
@@ -62,7 +87,18 @@ TOOLS = [
 def _call_tool(name: str, args: dict) -> dict:
     timeout = args.get("timeout", 30)
 
-    if name == "explore":
+    if name == "events_feed":
+        region = args.get("region", "")
+        path = f"/api/partiful/events/feed"
+        params: dict = {"region": region, "timeout": timeout}
+        if args.get("tag"):
+            params["tag"] = args["tag"]
+        if args.get("limit"):
+            params["limit"] = args["limit"]
+        if args.get("cursor"):
+            params["cursor"] = args["cursor"]
+        qs = urlencode(params)
+    elif name == "explore":
         region = args.get("region", "")
         path = f"/api/partiful/explore/{region}"
         qs = urlencode({"timeout": timeout})

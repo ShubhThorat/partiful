@@ -1,4 +1,4 @@
-"""Partiful SDK — scrapes __NEXT_DATA__ from partiful.com (no official API)."""
+"""Partiful SDK — scrapes __NEXT_DATA__ + calls api.partiful.com (Firebase callables)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,12 @@ import urllib.request
 from typing import Any
 
 PARTIFUL_BASE = "https://partiful.com"
+PARTIFUL_API = "https://api.partiful.com"
 
 VALID_REGIONS = {"nyc", "la", "sf", "bos", "dc", "chi", "lon", "mia", "atx"}
+
+REGION_MAP = {r: r.upper() for r in VALID_REGIONS}
+REGION_MAP.update({"nyc": "NYC", "la": "LA", "sf": "SF", "bos": "BOS", "dc": "DC", "chi": "CHI", "lon": "LON", "mia": "MIA", "atx": "ATX"})
 
 _UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -203,6 +207,60 @@ def fetch_event(event_id: str, timeout: int = 30) -> dict:
         out["customSections"] = event["customSections"]
 
     return out
+
+
+def _call_api(func: str, data: dict, timeout: int = 30) -> dict:
+    payload = json.dumps({"data": data}).encode()
+    req = urllib.request.Request(
+        f"{PARTIFUL_API}/{func}",
+        data=payload,
+        headers={
+            "User-Agent": _UA,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        result = json.loads(resp.read())
+    return result.get("result", result)
+
+
+def fetch_events_feed(
+    region: str,
+    *,
+    tag: str | None = None,
+    cursor: str | None = None,
+    limit: int = 20,
+    timeout: int = 30,
+) -> dict:
+    region = region.lower().strip()
+    if region not in VALID_REGIONS:
+        raise ValueError(f"Invalid region '{region}'. Valid: {sorted(VALID_REGIONS)}")
+
+    params: dict[str, Any] = {
+        "region": REGION_MAP.get(region, region.upper()),
+        "allowedFeedPresentationStyles": ["rows"],
+    }
+    if tag:
+        params["tagId"] = tag.upper()
+
+    paging: dict[str, Any] = {"maxResults": min(limit, 100)}
+    if cursor:
+        paging["cursor"] = cursor
+
+    result = _call_api("getDiscoverFeed", {"params": params, "paging": paging}, timeout=timeout)
+
+    raw_items = result.get("data", {}).get("items") or []
+    items = [s for s in (_slim_feed_item(i) for i in raw_items) if s]
+    next_cursor = (result.get("paging") or {}).get("nextCursor")
+
+    return {
+        "region": REGION_MAP.get(region, region.upper()),
+        "tag": tag.upper() if tag else None,
+        "items": items,
+        "nextCursor": next_cursor,
+        "hasMore": bool(next_cursor),
+    }
 
 
 def fetch_user(user_id: str, timeout: int = 30) -> dict:
